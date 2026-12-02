@@ -162,5 +162,5 @@ MIT, see [LICENSE](LICENSE).
 
 ---
 
-**Version:** 0.9.0  
+**Version:** 0.9.1  
 **Repository:** https://github.com/atat257/ha-release-notes-manager
