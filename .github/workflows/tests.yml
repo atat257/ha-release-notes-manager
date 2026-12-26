@@ -1,8 +1,14 @@
 name: Tests
 
+# Ein Ablauf für alle Prüfungen: die Jobs laufen nacheinander (needs), der
+# erste Fehler hält die folgenden an. Bei jedem neuen Stand und zusätzlich
+# einmal pro Woche, damit Änderungen an Home Assistant und HACS auffallen.
 on:
   push:
   pull_request:
+  schedule:
+    - cron: "0 3 * * 1"  # montags, 03:00 UTC
+  workflow_dispatch:
 
 jobs:
   python:
@@ -26,6 +32,7 @@ jobs:
 
   home-assistant:
     name: Tests mit Home Assistant
+    needs: python
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -47,6 +54,7 @@ jobs:
 
   frontend:
     name: Frontend-Tests und Bundle
+    needs: home-assistant
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -78,3 +86,24 @@ jobs:
             echo "::error::release-notes-card.js ist nicht aktuell. Lokal 'npm run build' im Ordner frontend ausführen und das Bundle mit einchecken."
             exit 1
           fi
+
+  hassfest:
+    name: Hassfest
+    needs: frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    name: HACS Validation
+    needs: hassfest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: HACS validation
+        uses: hacs/action@main
+        with:
+          category: integration
+          ignore: brands
