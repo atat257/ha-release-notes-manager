@@ -18,7 +18,7 @@ This is an unofficial integration and is not affiliated with the Home Assistant 
 - **Admin page** with drag and drop between features and changes, light and dark mode, export and import as JSON.
 - **English and German.** Both the admin page and the card follow your Home Assistant language, and the admin page can be switched manually.
 
-## What's new in 0.10.1
+## What's new in 0.10.2
 
 - Set up the integration in the user interface, without editing `configuration.yaml`.
 - New devices are recorded as **Component**, separate from integrations and apps. You choose the categories in the settings.
@@ -146,5 +146,5 @@ MIT, see [LICENSE](LICENSE).
 
 ---
 
-**Version:** 0.10.1  
+**Version:** 0.10.2  
 **Repository:** https://github.com/atat257/ha-release-notes-manager

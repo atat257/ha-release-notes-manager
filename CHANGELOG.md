@@ -1,5 +1,11 @@
 # Changelog - Release Notes Manager
 
+## [0.10.2] - 2026-12-26
+
+### 🐛 Bugfix
+
+- The dialog for creating and editing a release now separates new features, changes and known issues in the same way as the release view
+
 ## [0.10.1] - 2026-12-26
 
 ### 🎉 New features
