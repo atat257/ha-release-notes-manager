@@ -17,6 +17,7 @@ DEFAULT_CATEGORIES: tuple[tuple[str, str, str, str], ...] = (
     ("automation", "blue-dark", "Automation", "Automation"),
     ("device", "purple", "Gerät", "Device"),
     ("integration", "pink", "Integration", "Integration"),
+    ("component", "blue-light", "Komponente", "Component"),
     ("ui", "blue-light", "UI/UX", "UI/UX"),
     ("performance", "yellow", "Performance", "Performance"),
     ("security", "red", "Sicherheit", "Security"),
@@ -28,6 +29,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "de": {
         "category_update": "Update",
         "category_integration": "Integration / Addon",
+        "category_component": "Komponente",
         "install": "Neuinstallation {version}",
         "uninstall": "Deinstallation {version}",
         "notification_title": "Release Notes aktualisiert",
@@ -36,6 +38,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "en": {
         "category_update": "Update",
         "category_integration": "Integration / Add-on",
+        "category_component": "Component",
         "install": "New installation {version}",
         "uninstall": "Uninstalled {version}",
         "notification_title": "Release notes updated",

@@ -313,29 +313,31 @@ export class ReleaseNotesCard extends LitElement {
       ${open
         ? html`<div class="release-body">
             ${(r.features ?? []).length > 0
-              ? html`<div>
-                  <h4 class="group-title">${this._t("newFeatures")}</h4>
-                  <ul class="items">${(r.features ?? []).map((f) => html`<li class="item">${this._renderItem(r, "f", f)}</li>`)}</ul>
-                </div>`
+              ? this._group("features", "newFeatures", (r.features ?? []).map((f) => this._renderItem(r, "f", f)))
               : nothing}
             ${(r.changes ?? []).length > 0 || resolved.length > 0
-              ? html`<div>
-                  <h4 class="group-title">${this._t("changesAndFixes")}</h4>
-                  <ul class="items">
-                    ${(r.changes ?? []).map((c) => html`<li class="item">${this._renderItem(r, "c", c)}</li>`)}
-                    ${resolved.map((i) => this._renderResolved(r, i))}
-                  </ul>
-                </div>`
+              ? this._group("changes", "changesAndFixes", [
+                  ...(r.changes ?? []).map((c) => this._renderItem(r, "c", c)),
+                  ...resolved.map((i) => this._renderResolved(r, i)),
+                ])
               : nothing}
             ${issues.length > 0
-              ? html`<div>
-                  <h4 class="group-title">${this._t("knownIssues")}</h4>
-                  <ul class="items issues">${issues.map((i) => html`<li class="item issue">${this._renderItem(r, "i", i)}</li>`)}</ul>
-                </div>`
+              ? this._group("issues", "knownIssues", issues.map((i) => this._renderItem(r, "i", i)))
               : nothing}
             ${r.comments ? html`<div class="note">${r.comments}</div>` : nothing}
           </div>`
         : nothing}
+    </div>`;
+  }
+
+  private _group(kind: string, heading: TextKey, rows: TemplateResult[]): TemplateResult {
+    return html`<div class="group ${kind}">
+      <div class="group-head">
+        <span class="dot"></span>
+        <h4 class="group-name">${this._t(heading)}</h4>
+        <span class="group-count">${rows.length}</span>
+      </div>
+      <ul class="items">${rows.map((row) => html`<li class="item">${row}</li>`)}</ul>
     </div>`;
   }
 
@@ -368,14 +370,12 @@ export class ReleaseNotesCard extends LitElement {
   }
 
   private _renderResolved(r: Release, issue: KnownIssue): TemplateResult {
-    return html`<li class="item">
-      ${this._label(issue.category)}
+    return html`${this._label(issue.category)}
       <div class="item-main">
         <div class="item-title">${issue.title}</div>
         <div class="chips"><span class="chip done">${this._t("resolvedIn", { version: r.version })}</span></div>
         ${issue.resolution ? html`<div class="item-resolution">${issue.resolution}</div>` : nothing}
-      </div>
-    </li>`;
+      </div>`;
   }
 
   public static override styles = cardStyles;

@@ -18,11 +18,12 @@ This is an unofficial integration and is not affiliated with the Home Assistant 
 - **Admin page** with drag and drop between features and changes, light and dark mode, export and import as JSON.
 - **English and German.** Both the admin page and the card follow your Home Assistant language, and the admin page can be switched manually.
 
-## What's new in 0.10.0
+## What's new in 0.10.1
 
-- **Breaking:** the admin page is now in the sidebar as **Release Notes** and only works inside Home Assistant for administrators. The unprotected REST API was removed.
-- Finished updates are documented after about 15 seconds instead of up to 5 minutes.
-- Entries from the automatic update documentation are no longer overwritten when you save in the admin page at the same time.
+- Set up the integration in the user interface, without editing `configuration.yaml`.
+- New devices are recorded as **Component**, separate from integrations and apps. You choose the categories in the settings.
+- Features, changes and known issues are easier to tell apart.
+- The temporary firmware version `-1` of new Zigbee devices no longer shows up as an update.
 
 Full history: [CHANGELOG.md](CHANGELOG.md)
 
@@ -45,15 +46,13 @@ Home Assistant 2024.7.0 or newer. [HACS](https://hacs.xyz) is optional but makes
 
 ## Setup
 
-Add this line to `configuration.yaml` and restart Home Assistant. The integration has no other options.
+Go to **Settings → Devices & services → Add integration** and choose **Release Notes Manager**. There is nothing to configure there; all settings are on the admin page. Reload the browser once so that the dashboard card becomes available.
 
-```yaml
-release_notes_manager:
-```
+If you set up an older version with `release_notes_manager:` in `configuration.yaml`, it is imported automatically. Remove the line afterwards, otherwise a deleted integration comes back after the next restart.
 
 ### Dashboard card
 
-After the restart, the card is listed as **Release Notes** in the card picker. In YAML:
+After the setup, the card is listed as **Release Notes** in the card picker. In YAML:
 
 ```yaml
 type: custom:release-notes-card
@@ -65,7 +64,7 @@ auto_collapse: 30      # seconds of inactivity before the card folds back to the
 
 ### Admin page
 
-After the restart, the admin page appears in the sidebar as **Release Notes**. Only administrators see it and can load or save data. It uses the logged-in Home Assistant connection, so it does not work when opened directly in a browser tab.
+After the setup, the admin page appears in the sidebar as **Release Notes**. Only administrators see it and can load or save data. It uses the logged-in Home Assistant connection, so it does not work when opened directly in a browser tab.
 
 ## Using it
 
@@ -89,7 +88,9 @@ Click **Categories** to add, rename or delete categories. Click the label of a c
 This is on by default and needs no configuration.
 
 - When an `update.*` entity finishes an update, an entry like `1.2.0 → 1.3.0` is added to the category **Update** in today's release. If there is no release for today yet, one is created.
-- Newly added or removed `update.*` entities are recorded as **New installation** or **Uninstalled** in the category **Integration / Add-on**.
+- Newly added or removed `update.*` entities are recorded as **New installation** or **Uninstalled**. Devices (for example Zigbee devices) go into the category **Component**; HACS downloads, apps and services go into **Integration / Add-on**. Integrations without an `update.*` entity are not detected.
+- Under **Settings** you can choose another category for updates, for integrations and apps, and for components.
+- The version `-1`, reported by Zigbee2MQTT before a device has been interviewed, counts as not yet known.
 - Entries are written about 15 seconds after the last change (at most 60 seconds), so several updates close together are collected into one notification. After a restart, the check runs 2 minutes after Home Assistant has started.
 - The first time the feature runs it only takes stock of what is installed. It does not create entries for software you already have.
 - Each event is checked again against the current state before it is written, so a restart or a briefly unavailable entity does not produce duplicates or false entries.
@@ -113,7 +114,7 @@ You can turn it off under **Settings → Automatic update documentation**.
 
 **The card shows an old version.** If the Companion app reports that the card was not found, close the app completely and open it again. In a browser, a hard reload (`Ctrl` + `Shift` + `R`) helps.
 
-**The admin page is missing from the sidebar or shows a hint instead of releases.** Check that `release_notes_manager:` is in `configuration.yaml` and that you are logged in as an administrator. Open the page from the sidebar, not in a separate browser tab.
+**The admin page is missing from the sidebar or shows a hint instead of releases.** Check that **Release Notes Manager** is listed under **Settings → Devices & services** and that you are logged in as an administrator. Open the page from the sidebar, not in a separate browser tab.
 
 **Saving does not work.** Look at **Settings → System → Logs** and search for `release_notes_manager`. For more detailed logs, add this to `configuration.yaml`:
 
@@ -133,7 +134,7 @@ npm install
 npm run typecheck && npm test && npm run build
 ```
 
-The Python tests run with `pip install -r requirements-test.txt` and `python -m pytest` in the repository root. The tests in `tests_ha/` start a real Home Assistant and need Linux or macOS: `pip install -r requirements-test-ha.txt` and `python -m pytest tests_ha`. GitHub Actions runs all test suites on every push and checks that the committed bundle is current.
+The Python tests run with `pip install -r requirements-test.txt` and `python -m pytest` in the repository root. The tests in `tests_ha/` start a real Home Assistant and need Linux or macOS and their own virtual environment. Install `requirements-test-ha.txt`, then install it again with `-c` pointing to the `package_constraints.txt` inside the installed `homeassistant` package (see `.github/workflows/tests.yml`), and run `python -m pytest tests_ha`. GitHub Actions runs all test suites on every push and checks that the committed bundle is current.
 
 ## Support
 
@@ -145,5 +146,5 @@ MIT, see [LICENSE](LICENSE).
 
 ---
 
-**Version:** 0.10.0  
+**Version:** 0.10.1  
 **Repository:** https://github.com/atat257/ha-release-notes-manager

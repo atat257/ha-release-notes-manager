@@ -35,7 +35,12 @@ jobs:
           python-version: "3.14"
 
       - name: Test-Harness installieren
-        run: pip install -r requirements-test-ha.txt
+        # Zweiter Durchgang mit den Versionsvorgaben von Home Assistant: ohne sie
+        # holt pip z. B. ein neueres habluetooth, zu dem der Harness nicht passt
+        run: |
+          pip install -r requirements-test-ha.txt
+          CONSTRAINTS=$(python -c "import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / 'package_constraints.txt')")
+          pip install -r requirements-test-ha.txt -c "$CONSTRAINTS"
 
       - name: Tests ausführen
         run: python -m pytest -q tests_ha

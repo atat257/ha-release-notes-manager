@@ -77,6 +77,7 @@ const DEFAULT_LABELS: Record<string, Record<Lang, string>> = {
   automation: { de: "Automation", en: "Automation" },
   device: { de: "Gerät", en: "Device" },
   integration: { de: "Integration", en: "Integration" },
+  component: { de: "Komponente", en: "Component" },
   ui: { de: "UI/UX", en: "UI/UX" },
   performance: { de: "Performance", en: "Performance" },
   security: { de: "Sicherheit", en: "Security" },

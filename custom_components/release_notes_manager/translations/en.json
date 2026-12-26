@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Release Notes Manager",
+        "description": "Do you want to set up the Release Notes Manager? All settings are in the admin page."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Already configured. Only one instance is possible."
+    }
+  }
+}

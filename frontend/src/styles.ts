@@ -213,18 +213,58 @@ export const cardStyles = css`
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 4px 16px 16px;
+    padding: 12px 16px 16px;
     border-top: 1px solid var(--rn-line);
     background: var(--rn-head-bg);
   }
 
-  .group-title {
-    margin: 10px 0 4px;
+  .group {
+    border: 1px solid var(--rn-line);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--rn-surface);
+  }
+
+  .group-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: color-mix(in srgb, var(--group-color) 14%, transparent);
+  }
+
+  .group.features {
+    --group-color: var(--rn-success);
+  }
+
+  .group.changes {
+    --group-color: var(--rn-info);
+  }
+
+  .group.issues {
+    --group-color: var(--rn-warning);
+  }
+
+  .group .dot {
+    width: 10px;
+    height: 10px;
+    flex-shrink: 0;
+    background: var(--group-color);
+  }
+
+  .group-name {
+    margin: 0;
+    font-size: 0.95em;
+    font-weight: 600;
+  }
+
+  .group-count {
     color: var(--rn-muted);
-    font-size: 0.75em;
-    font-weight: 500;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: 0.85em;
+  }
+
+  .group .items {
+    padding: 0 12px;
   }
 
   ul {
@@ -237,28 +277,11 @@ export const cardStyles = css`
     border-top: 1px solid var(--rn-line);
   }
 
-  .items.issues {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .items.issues > li + li {
-    border-top: 0;
-  }
-
   .item {
     display: flex;
     align-items: flex-start;
     gap: 12px;
     padding: 8px 0;
-  }
-
-  .item.issue {
-    padding: 8px 10px;
-    border: 1px solid color-mix(in srgb, var(--rn-warning) 40%, transparent);
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--rn-warning) 10%, var(--rn-surface));
   }
 
   .item-main {

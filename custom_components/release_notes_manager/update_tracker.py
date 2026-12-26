@@ -4,7 +4,13 @@ Beobachtet alle update.*-Entitaeten der Instanz und legt bei abgeschlossenen
 Updates, Neuinstallationen und Deinstallationen automatisch Eintraege in den
 Release Notes an.
 
+Arten: Eine neue oder entfernte Entitaet ist entweder eine Integration/App
+(HACS, Supervisor, Dienst-Geraet oder ohne Geraet) oder eine Komponente (echtes
+Geraet, z.B. Zigbee). Welche Kategorie die Eintraege bekommen, laesst sich in
+den Einstellungen je Art festlegen.
+
 Grundsaetze:
+- Die Version "-1" (Zigbee2MQTT vor dem Interview) gilt als noch unbekannt.
 - Verglichen wird das Attribut installed_version mit einem persistierten
   Cache, nicht der on/off-Zustand: nur so faellt auch ein Update auf, das
   waehrend eines Neustarts installiert wurde.
@@ -39,10 +45,11 @@ from collections.abc import Mapping
 from typing import Any
 
 from homeassistant.components import persistent_notification
-from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, EVENT_STATE_CHANGED, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import CALLBACK_TYPE, CoreState, Event, HomeAssistant, State, callback
+from homeassistant.const import EVENT_STATE_CHANGED, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, State, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -61,8 +68,24 @@ STARTUP_DELAY = 120  # ab EVENT_HOMEASSISTANT_STARTED
 UNINSTALL_HOLD = 300  # Entitaet weg, aber noch in der Registry: so lange abwarten
 DUE_TOLERANCE = 0.5  # Timer duerfen minimal zu frueh feuern
 
-CATEGORY_UPDATE = {"id": "update", "key": "category_update", "color": "gray"}
-CATEGORY_INTEGRATION = {"id": "integration", "key": "category_integration", "color": "blue-dark"}
+TYPE_UPDATE = "update"
+TYPE_INTEGRATION = "integration"  # Integration oder App
+TYPE_COMPONENT = "component"  # Geraet
+
+# Standardkategorie je Art; in den Einstellungen ueberschreibbar (categoryMapping)
+DEFAULT_CATEGORY = {
+    TYPE_UPDATE: {"id": "update", "key": "category_update", "color": "gray"},
+    TYPE_INTEGRATION: {"id": "integration", "key": "category_integration", "color": "blue-dark"},
+    TYPE_COMPONENT: {"id": "component", "key": "category_component", "color": "blue-light"},
+}
+INTEGRATION_PLATFORMS = ("hacs", "hassio")
+
+
+def _known_version(version: Any) -> Any:
+    """Die installierte Version, oder None solange sie noch nicht bekannt ist."""
+    if version is None or str(version).strip() in ("", "-1"):
+        return None
+    return version
 
 
 @callback
@@ -98,6 +121,7 @@ class UpdateTracker:
         self._batch_start: float | None = None
         self._flush_unsub: CALLBACK_TYPE | None = None
         self._flush_due: float | None = None
+        self._unsubs: list[CALLBACK_TYPE] = []
 
     @property
     def _language(self) -> str:
@@ -110,24 +134,30 @@ class UpdateTracker:
         if stored is not None:
             self._cache = stored
 
-        self._hass.bus.async_listen(
-            EVENT_STATE_CHANGED,
-            self._async_handle_state_changed,
-            event_filter=_is_relevant_state_change,
+        self._unsubs.append(
+            self._hass.bus.async_listen(
+                EVENT_STATE_CHANGED,
+                self._async_handle_state_changed,
+                event_filter=_is_relevant_state_change,
+            )
         )
-        self._hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, self._async_handle_started)
+        # Laeuft HA schon (Einrichtung ueber die Oberflaeche, Neuladen), wird
+        # sofort abgeglichen, sonst nach dem Start.
+        self._unsubs.append(async_at_started(self._hass, self._async_handle_started))
 
-        # Falls die Integration erst NACH dem HA-Start (neu) geladen wird,
-        # feuert EVENT_HOMEASSISTANT_STARTED nicht mehr - dann sofort nachholen.
-        # (hass.state ist waehrend der normalen Boot-Phase bereits "starting",
-        # nicht erst "running" - deshalb explizit auf CoreState.running pruefen.)
-        if self._hass.state == CoreState.running:
-            await self._async_handle_started(None)
+    @callback
+    def async_unload(self) -> None:
+        """Listener und Timer abmelden; nicht Geschriebenes wird spaeter erneut erkannt."""
+        while self._unsubs:
+            self._unsubs.pop()()
+        self._pending.clear()
+        self._batch_start = None
+        self._reschedule()
 
     # ------------------------------------------------------------------
     # HA-Start: Baseline-Seed ODER Diff gegen persistierten Cache
     # ------------------------------------------------------------------
-    async def _async_handle_started(self, event: Event | None) -> None:
+    async def _async_handle_started(self, hass: HomeAssistant) -> None:
         if not self._storage.auto_update_docs:
             return
 
@@ -149,6 +179,16 @@ class UpdateTracker:
             return
 
         cached_entities = self._cache.get("entities", {})
+
+        # Cache-Eintraege aus aelteren Versionen kennen die Art noch nicht. Sie
+        # wird jetzt nachgetragen, weil sie nach einer Deinstallation nicht mehr
+        # ermittelt werden kann.
+        untyped = [e for e in current_entities if e in cached_entities and "type" not in cached_entities[e]]
+        for entity_id in untyped:
+            cached_entities[entity_id]["type"] = self._detect_type(entity_id)
+        if untyped:
+            await self._cache_store.async_save(self._cache)
+
         due = time.monotonic() + STARTUP_DELAY
         queued = False
 
@@ -274,8 +314,10 @@ class UpdateTracker:
         return {
             "entity_id": entity_id,
             "title": cached.get("title") or (old_state.name if old_state else entity_id),
-            "details": text(self._language, "uninstall", version=cached.get("installed_version") or "?"),
-            "category": CATEGORY_INTEGRATION,
+            "details": text(
+                self._language, "uninstall", version=_known_version(cached.get("installed_version")) or "?"
+            ),
+            "target": cached.get("type") or self._detect_type(entity_id),
             "kind": "uninstall",
         }
 
@@ -289,7 +331,7 @@ class UpdateTracker:
         state: State,
         cached: dict[str, Any] | None,
     ) -> dict[str, Any] | None:
-        installed_version = state.attributes.get("installed_version")
+        installed_version = _known_version(state.attributes.get("installed_version"))
         if installed_version is None:
             return None
 
@@ -300,12 +342,12 @@ class UpdateTracker:
                 "entity_id": entity_id,
                 "title": self._resolve_title(entity_id, state),
                 "details": text(self._language, "install", version=installed_version),
-                "category": CATEGORY_INTEGRATION,
+                "target": self._detect_type(entity_id),
                 "kind": "install",
                 "expected_version": installed_version,
             }
 
-        cached_version = cached.get("installed_version")
+        cached_version = _known_version(cached.get("installed_version"))
 
         if cached_version is None:
             # Beim Baseline-Lauf hatte diese Entitaet noch keinen ersten
@@ -323,7 +365,7 @@ class UpdateTracker:
                 "entity_id": entity_id,
                 "title": self._resolve_title(entity_id, state),
                 "details": f"{cached_version} → {installed_version}",
-                "category": CATEGORY_UPDATE,
+                "target": TYPE_UPDATE,
                 "kind": "update",
                 "expected_version": installed_version,
             }
@@ -332,10 +374,21 @@ class UpdateTracker:
 
     def _snapshot(self, state: State) -> dict[str, Any]:
         return {
-            "installed_version": state.attributes.get("installed_version"),
+            "installed_version": _known_version(state.attributes.get("installed_version")),
             "latest_version": state.attributes.get("latest_version"),
             "title": self._resolve_title(state.entity_id, state),
+            "type": self._detect_type(state.entity_id),
         }
+
+    def _detect_type(self, entity_id: str) -> str:
+        """Integration/App oder Komponente (Geraet)."""
+        entry = er.async_get(self._hass).async_get(entity_id)
+        if entry is None or entry.platform in INTEGRATION_PLATFORMS or entry.device_id is None:
+            return TYPE_INTEGRATION
+        device = dr.async_get(self._hass).async_get(entry.device_id)
+        if device is None or device.entry_type == "service":
+            return TYPE_INTEGRATION
+        return TYPE_COMPONENT
 
     def _resolve_title(self, entity_id: str, state: State) -> str:
         ent_reg = er.async_get(self._hass)
@@ -408,7 +461,7 @@ class UpdateTracker:
             return False
 
         expected = item.get("expected_version")
-        if expected is not None and state.attributes.get("installed_version") != expected:
+        if expected is not None and _known_version(state.attributes.get("installed_version")) != expected:
             _LOGGER.debug(
                 "Update-Tracker: %s meldet inzwischen eine andere Version, Eintrag verworfen",
                 item["entity_id"],
@@ -435,12 +488,7 @@ class UpdateTracker:
             target_version = release["version"]
 
             for item in pending:
-                category_id = self._resolve_or_create_category(
-                    categories,
-                    item["category"]["id"],
-                    text(self._language, item["category"]["key"]),
-                    item["category"]["color"],
-                )
+                category_id = self._category_for(categories, data.get("settings"), item["target"])
 
                 # Letzte Absicherung: identischer Eintrag schon im Ziel-Release?
                 # Der Cache wird trotzdem nachgezogen, sonst wuerde dasselbe
@@ -541,6 +589,18 @@ class UpdateTracker:
         releases.insert(0, new_release)
         return new_release, True
 
+    def _category_for(
+        self, categories: list[dict[str, str]], settings: dict[str, Any] | None, target: str
+    ) -> str:
+        """Die eingestellte Kategorie, sonst (oder wenn geloescht) die Standardkategorie."""
+        chosen = ((settings or {}).get("categoryMapping") or {}).get(target)
+        if chosen and any(category.get("id") == chosen for category in categories):
+            return chosen
+        default = DEFAULT_CATEGORY[target]
+        return self._resolve_or_create_category(
+            categories, default["id"], text(self._language, default["key"]), default["color"]
+        )
+
     def _resolve_or_create_category(
         self, categories: list[dict[str, str]], candidate_id: str, candidate_label: str, color: str
     ) -> str:
@@ -565,7 +625,8 @@ class UpdateTracker:
         )
 
 
-async def async_setup_update_tracker(hass: HomeAssistant, storage: ReleaseNotesStorage) -> None:
+async def async_setup_update_tracker(hass: HomeAssistant, storage: ReleaseNotesStorage) -> UpdateTracker:
     """Automatische Update-Dokumentation einrichten."""
     tracker = UpdateTracker(hass, storage)
     await tracker.async_setup()
+    return tracker

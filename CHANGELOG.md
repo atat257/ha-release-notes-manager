@@ -1,5 +1,25 @@
 # Changelog - Release Notes Manager
 
+## [0.10.1] - 2026-12-26
+
+### 🎉 New features
+
+**Setup in the user interface**
+- Add the integration under **Settings → Devices & services → Add integration**. No line in `configuration.yaml` is needed any more
+- An existing `release_notes_manager:` line is imported automatically. You can then remove it
+
+**Apps and devices are told apart**
+- New or removed devices (for example Zigbee devices) are recorded in the new category **Component**, integrations and apps stay in **Integration / Add-on**
+- In **Settings** you can choose the category for updates, for integrations and apps, and for components
+
+**Clearer sections**
+- New features, changes and known issues each have their own box with a colored header and the number of entries, in the card and on the admin page
+
+### 🐛 Bugfix
+
+- The firmware version `-1`, which Zigbee2MQTT reports until a new device has been interviewed, is ignored. The device is recorded once its real version is known, without an update from `-1`
+- A dashboard of your own with the path `/release-notes-manager` no longer prevents the integration from starting. It is kept and no second sidebar entry is added
+
 ## [0.10.0] - 2026-12-09
 
 ### ⚠️ Breaking changes

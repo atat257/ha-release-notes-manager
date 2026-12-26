@@ -73,6 +73,12 @@ SETTINGS_SCHEMA = vol.Schema(
         vol.Optional("autoUpdateDocs"): bool,
         vol.Optional("versionScheme"): vol.In(["calver", "semver"]),
         vol.Optional("versionPrefill"): bool,
+        # Kategorie der automatischen Einträge je Erkennungsart, leer = Standard
+        vol.Optional("categoryMapping"): {
+            vol.Optional("update"): CATEGORY_ID,
+            vol.Optional("integration"): CATEGORY_ID,
+            vol.Optional("component"): CATEGORY_ID,
+        },
     },
     extra=vol.ALLOW_EXTRA,
 )

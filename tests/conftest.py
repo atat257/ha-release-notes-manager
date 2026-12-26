@@ -25,6 +25,7 @@ _STUBBED = (
     "homeassistant.helpers.device_registry",
     "homeassistant.helpers.entity_registry",
     "homeassistant.helpers.event",
+    "homeassistant.helpers.start",
     "homeassistant.helpers.storage",
     "homeassistant.helpers.dispatcher",
     "homeassistant.components",

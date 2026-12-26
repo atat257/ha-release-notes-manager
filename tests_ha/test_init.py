@@ -1,5 +1,5 @@
 """Einrichtung, Admin-Seite, Seitenleiste und Websocket-Befehle."""
-from homeassistant.components.frontend import DATA_PANELS
+from homeassistant.components.frontend import DATA_PANELS, async_register_built_in_panel
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
@@ -16,6 +16,17 @@ async def test_panel_is_admin_only(hass: HomeAssistant) -> None:
     panel = hass.data[DATA_PANELS][PANEL_URL_PATH]
     assert panel.require_admin is True
     assert panel.config == {"url": "/release-notes/release-notes.html"}
+
+
+async def test_existing_dashboard_on_the_panel_path_is_kept(hass: HomeAssistant) -> None:
+    # Bei Nutzern, die die Admin-Seite selbst als Webseiten-Dashboard angelegt haben
+    assert await async_setup_component(hass, "frontend", {})
+    async_register_built_in_panel(
+        hass, "iframe", "Mine", "mdi:web", frontend_url_path=PANEL_URL_PATH, config={"url": "/x"}
+    )
+    await setup(hass)
+    assert hass.data[DATA_PANELS][PANEL_URL_PATH].sidebar_title == "Mine"
+    assert DOMAIN in hass.config.components
 
 
 async def test_admin_page_is_served_with_security_headers(hass: HomeAssistant, hass_client_no_auth) -> None:
@@ -110,3 +121,15 @@ async def test_subscription_reports_the_new_revision(hass: HomeAssistant, hass_w
     messages = [await ws.receive_json(), await ws.receive_json()]
     events = [m for m in messages if m["type"] == "event"]
     assert events and events[0]["event"] == {"updated": True, "revision": 1}
+
+
+async def test_category_mapping_is_saved(hass: HomeAssistant, hass_ws_client) -> None:
+    await setup(hass)
+    ws = await hass_ws_client(hass)
+    mapping = {"component": "energy"}
+    await ws.send_json_auto_id(
+        {"type": f"{DOMAIN}/admin/save", "revision": 0, "data": {"releases": [], "settings": {"categoryMapping": mapping}}}
+    )
+    assert (await ws.receive_json())["success"]
+    await ws.send_json_auto_id({"type": f"{DOMAIN}/admin/load"})
+    assert (await ws.receive_json())["result"]["data"]["settings"]["categoryMapping"] == mapping

@@ -30,6 +30,19 @@ ERR_CONFLICT = "conflict"
 
 
 @callback
+def _storage(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> ReleaseNotesStorage | None:
+    """Return the storage, or answer with an error if the integration is not set up."""
+    storage = hass.data.get(DATA_STORAGE)
+    if storage is None:
+        connection.send_error(
+            msg["id"], websocket_api.ERR_NOT_FOUND, "Release Notes Manager is not set up"
+        )
+    return storage
+
+
+@callback
 def async_register_websocket_commands(hass: HomeAssistant) -> None:
     """Register the websocket commands of the card and the admin interface."""
     websocket_api.async_register_command(hass, ws_data)
@@ -53,7 +66,8 @@ def ws_data(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Send releases and categories."""
-    connection.send_result(msg["id"], _card_data(hass.data[DATA_STORAGE].data))
+    if (storage := _storage(hass, connection, msg)) is not None:
+        connection.send_result(msg["id"], _card_data(storage.data))
 
 
 @websocket_api.websocket_command({vol.Required("type"): WS_SUBSCRIBE})
@@ -82,7 +96,8 @@ async def ws_admin_load(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Send all data, its revision and the version of the integration."""
-    storage = hass.data[DATA_STORAGE]
+    if (storage := _storage(hass, connection, msg)) is None:
+        return
     integration = await async_get_integration(hass, DOMAIN)
     data = {key: value for key, value in storage.data.items() if key != "revision"}
     connection.send_result(
@@ -112,8 +127,10 @@ async def ws_admin_save(
         )
         return
 
+    if (storage := _storage(hass, connection, msg)) is None:
+        return
     try:
-        revision = await hass.data[DATA_STORAGE].async_replace(data, msg["revision"])
+        revision = await storage.async_replace(data, msg["revision"])
     except RevisionConflict:
         connection.send_error(
             msg["id"], ERR_CONFLICT, "The data was changed in the meantime"

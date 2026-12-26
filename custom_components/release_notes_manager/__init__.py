@@ -7,6 +7,7 @@ from pathlib import Path
 
 from homeassistant.components import frontend
 from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
@@ -29,37 +30,73 @@ from .websocket import DATA_STORAGE, async_register_websocket_commands
 
 _LOGGER = logging.getLogger(__name__)
 
-# Die Integration hat keine Konfigurationsparameter: "release_notes_manager:" genuegt in der configuration.yaml
+# Eingerichtet wird über die Oberfläche (config_flow.py). Eine vorhandene Zeile
+# "release_notes_manager:" aus der configuration.yaml wird einmalig übernommen.
 CONFIG_SCHEMA = cv.empty_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register what can only be registered once per Home Assistant run."""
+    async_register_websocket_commands(hass)
+    hass.http.register_view(ReleaseNotesPageView(hass))
+    await _async_register_card(hass)
+
+    if DOMAIN in config:
+        hass.async_create_task(
+            hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IMPORT}, data={})
+        )
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the Release Notes Manager."""
     storage = ReleaseNotesStorage(hass)
     await storage.async_initialize()
     hass.data[DATA_STORAGE] = storage
 
-    async_register_websocket_commands(hass)
-    hass.http.register_view(ReleaseNotesPageView(hass))
-    _async_register_panel(hass)
-    await _async_register_card(hass)
-    await async_setup_update_tracker(hass, storage)
+    if _async_register_panel(hass):
+        entry.async_on_unload(lambda: frontend.async_remove_panel(hass, PANEL_URL_PATH))
+    tracker = await async_setup_update_tracker(hass, storage)
+    entry.async_on_unload(tracker.async_unload)
 
     _LOGGER.debug("Release Notes Manager eingerichtet, Admin-Seite: %s", ADMIN_PAGE_URL)
     return True
 
 
-def _async_register_panel(hass: HomeAssistant) -> None:
-    """Admin-Seite als Eintrag in der Seitenleiste, nur für Administratoren."""
-    frontend.async_register_built_in_panel(
-        hass,
-        component_name="iframe",
-        sidebar_title=PANEL_TITLE,
-        sidebar_icon=PANEL_ICON,
-        frontend_url_path=PANEL_URL_PATH,
-        config={"url": ADMIN_PAGE_URL},
-        require_admin=True,
-    )
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Unload the integration; the stored release notes are kept."""
+    hass.data.pop(DATA_STORAGE, None)
+    return True
+
+
+def _async_register_panel(hass: HomeAssistant) -> bool:
+    """Admin-Seite als Eintrag in der Seitenleiste, nur für Administratoren.
+
+    Ist der Pfad schon belegt (etwa durch ein selbst angelegtes
+    Webseiten-Dashboard), bleibt dieser Eintrag bestehen: die Admin-Seite
+    funktioniert darin genauso, und die Integration startet trotzdem.
+    Gibt zurück, ob der Eintrag von uns angelegt wurde.
+    """
+    if PANEL_URL_PATH in hass.data.get(frontend.DATA_PANELS, {}):
+        _LOGGER.info(
+            "Sidebar path /%s is already used by another dashboard; keeping it and not adding the Release Notes panel",
+            PANEL_URL_PATH,
+        )
+        return False
+    try:
+        frontend.async_register_built_in_panel(
+            hass,
+            component_name="iframe",
+            sidebar_title=PANEL_TITLE,
+            sidebar_icon=PANEL_ICON,
+            frontend_url_path=PANEL_URL_PATH,
+            config={"url": ADMIN_PAGE_URL},
+            require_admin=True,
+        )
+    except ValueError as err:
+        _LOGGER.warning("The Release Notes panel could not be added to the sidebar: %s", err)
+        return False
+    return True
 
 
 def _bundle_digest(path: Path) -> str | None:
