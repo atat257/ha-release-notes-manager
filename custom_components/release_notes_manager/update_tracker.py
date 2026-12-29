@@ -40,6 +40,7 @@ Doppelte Eintraege werden auf drei Ebenen verhindert:
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections.abc import Mapping
 from typing import Any
@@ -53,6 +54,7 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .schema import MAX_LONG, MAX_SHORT
 from .storage import ReleaseNotesStorage
 from .texts import language_of, text
 from .versioning import get_scheme, next_version
@@ -79,6 +81,15 @@ DEFAULT_CATEGORY = {
     TYPE_COMPONENT: {"id": "component", "key": "category_component", "color": "blue-light"},
 }
 INTEGRATION_PLATFORMS = ("hacs", "hassio")
+
+# Alle ASCII-Satzzeichen: maskiert bilden sie weder Links (auch keine nackten
+# wie https://, www. oder E-Mail-Adressen), Bilder, HTML noch Formatierungen
+MARKDOWN_SPECIAL = re.compile(r"([!-/:-@\[-`{-~])")
+
+
+def _plain_markdown(value: str) -> str:
+    """Fremden Text (Geraetename, Version) in einer Zeile woertlich darstellen."""
+    return MARKDOWN_SPECIAL.sub(r"\\\1", " ".join(value.split()))
 
 
 def _known_version(version: Any) -> Any:
@@ -485,28 +496,32 @@ class UpdateTracker:
             release, release_created = self._resolve_target_release(
                 releases, data.get("knownIssues", []), get_scheme(data.get("settings"))
             )
-            target_version = release["version"]
+            target_version = release.get("version") or ""
 
             for item in pending:
+                # Namen und Versionen stammen von Geraeten und Apps: auf die
+                # Laengen kuerzen, die das Speichern im Admin-Interface zulaesst
+                title = str(item["title"])[:MAX_SHORT]
+                details = str(item["details"])[:MAX_LONG]
                 category_id = self._category_for(categories, data.get("settings"), item["target"])
 
                 # Letzte Absicherung: identischer Eintrag schon im Ziel-Release?
                 # Der Cache wird trotzdem nachgezogen, sonst wuerde dasselbe
                 # Ereignis bei jedem weiteren Durchlauf erneut erkannt.
-                if self._entry_exists(release, item["title"], item["details"], category_id):
+                if self._entry_exists(release, title, details, category_id):
                     _LOGGER.info(
                         "Update-Tracker: Eintrag '%s: %s' existiert bereits in Release %s, uebersprungen",
-                        item["title"], item["details"], release["version"],
+                        title, details, target_version,
                     )
                 else:
                     entry_id = int(time.time() * 1000) + len(release["changes"])
                     release["changes"].insert(0, {
                         "id": entry_id,
-                        "title": item["title"],
-                        "details": item["details"],
+                        "title": title,
+                        "details": details,
                         "category": category_id,
                     })
-                    notification_lines.append(f"- {item['title']}: {item['details']}")
+                    notification_lines.append(f"- {_plain_markdown(title)}: {_plain_markdown(details)}")
 
                 # Cache-Mutation erst jetzt, beim erfolgreichen Flush (Idempotenz-Prinzip)
                 if item["kind"] == "uninstall":
@@ -534,7 +549,7 @@ class UpdateTracker:
             "Update-Tracker: %d Eintrag/Eintraege in Release %s dokumentiert",
             len(notification_lines), target_version,
         )
-        self._notify(target_version, notification_lines)
+        self._notify(_plain_markdown(target_version), notification_lines)
 
     def _entry_exists(
         self, release: dict[str, Any], title: str, details: str, category_id: str

@@ -18,12 +18,10 @@ This is an unofficial integration and is not affiliated with the Home Assistant 
 - **Admin page** with drag and drop between features and changes, light and dark mode, export and import as JSON.
 - **English and German.** Both the admin page and the card follow your Home Assistant language, and the admin page can be switched manually.
 
-## What's new in 0.10.2
+## What's new in 0.10.3
 
-- Set up the integration in the user interface, without editing `configuration.yaml`.
-- New devices are recorded as **Component**, separate from integrations and apps. You choose the categories in the settings.
-- Features, changes and known issues are easier to tell apart.
-- The temporary firmware version `-1` of new Zigbee devices no longer shows up as an update.
+- Security: device and app names appear as plain text in the update notification.
+- Fixes for very long device names, for importing incomplete backups and for the date of a new release shortly after midnight.
 
 Full history: [CHANGELOG.md](CHANGELOG.md)
 
@@ -146,5 +144,5 @@ MIT, see [LICENSE](LICENSE).
 
 ---
 
-**Version:** 0.10.2  
+**Version:** 0.10.3  
 **Repository:** https://github.com/atat257/ha-release-notes-manager

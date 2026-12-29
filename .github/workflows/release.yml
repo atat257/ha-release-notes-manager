@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       
       - uses: actions/setup-python@v5
         with:
@@ -27,20 +29,24 @@ jobs:
         run: echo "version=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
       
       - name: Validate version
+        env:
+          TAG_VERSION: ${{ steps.version.outputs.version }}
         run: |
           VERSION=$(cat custom_components/release_notes_manager/manifest.json | jq -r '.version')
-          if [ "$VERSION" != "${{ steps.version.outputs.version }}" ]; then
-            echo "Version mismatch: manifest.json=$VERSION, tag=${{ steps.version.outputs.version }}"
+          if [ "$VERSION" != "$TAG_VERSION" ]; then
+            echo "Version mismatch: manifest.json=$VERSION, tag=$TAG_VERSION"
             exit 1
           fi
       
       - name: Create ZIP
+        env:
+          TAG_VERSION: ${{ steps.version.outputs.version }}
         run: |
           cd custom_components
-          zip -r ../release_notes_manager-${{ steps.version.outputs.version }}.zip release_notes_manager/ -x '*/__pycache__/*'
+          zip -r "../release_notes_manager-$TAG_VERSION.zip" release_notes_manager/ -x '*/__pycache__/*'
       
       - name: Upload Release Asset
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65  # v2.6.2
         with:
           files: release_notes_manager-${{ steps.version.outputs.version }}.zip
         env:

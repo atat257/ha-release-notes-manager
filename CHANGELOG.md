@@ -1,5 +1,23 @@
 # Changelog - Release Notes Manager
 
+## [0.10.3] - 2026-12-29
+
+### 🔒 Security
+
+- Names and versions of devices and apps are now shown as plain text in the update notification, so they can no longer add links or images to it
+- The test and release workflows run with the minimum permissions they need
+
+### 🐛 Bugfix
+
+- A very long device name or version no longer makes saving on the admin page fail
+- Importing a backup with releases that lack a list of features, changes or known issues no longer breaks the admin page
+- Automatic update documentation no longer fails if today's release has no version number
+- A new release on the admin page now gets the local date, also shortly after midnight
+
+### 🔧 Changes
+
+- Change of naming conventions
+
 ## [0.10.2] - 2026-12-26
 
 ### 🐛 Bugfix
